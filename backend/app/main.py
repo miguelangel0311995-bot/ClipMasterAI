@@ -225,6 +225,19 @@ async def lifespan(_app: FastAPI):
     JOBS_DIR.mkdir(parents=True, exist_ok=True)
     t = threading.Thread(target=_worker, daemon=True, name="clip-worker")
     t.start()
+    # Recupera trabajos que quedaron en cola si el servidor reinició.
+    for jf in sorted(JOBS_DIR.glob("*/job.json")):
+        try:
+            data = json.loads(jf.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        if data.get("status") in ("en_cola", "procesando"):
+            job = _load_job(data["job_id"])
+            if job is not None:
+                job.status = "en_cola"
+                job.message = "Trabajo en cola."
+                job.save()
+                WORK_QUEUE.put(job)
     yield
 
 
@@ -233,6 +246,7 @@ app = FastAPI(
     version="0.2.0",
     description="API de ClipMaster AI: crea clips virales desde enlaces "
                 "de YouTube con el motor PapoClips.",
+    lifespan=lifespan,
 )
 
 
