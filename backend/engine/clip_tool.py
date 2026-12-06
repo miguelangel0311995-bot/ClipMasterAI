@@ -23,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import unicodedata
 import zipfile
 from datetime import datetime
@@ -39,7 +40,23 @@ TRANSCRIBE_PY = os.path.join(BASE_DIR, "transcribe.py")
 FONT = os.environ.get("CLIPMASTER_FONT",
                       "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
 
-# Duración de cada clip por preset: (ventana_seg, mínimo_seg, máximo_seg)
+# YouTube bloquea las descargas desde IPs de centros de datos con
+# "Sign in to confirm you're not a bot". El cliente de reproductor
+# Android evita ese bloqueo sin cookies, pero solo ofrece el formato
+# combinado 18 (360p); el cliente web normal ofrece 720p cuando la IP
+# no está bloqueada. Se prueba Android primero y luego el web.
+YT_PLAYER_CLIENTS = (
+    ("android", "18/best"),
+    (None, "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"),
+)
+
+
+def ytdlp_args(client):
+    """Argumentos base de yt-dlp para un cliente de reproductor dado."""
+    args = [YTDLP, "--no-warnings"]
+    if client:
+        args += ["--extractor-args", f"youtube:player_client={client}"]
+    return args
 DURATIONS = {
     "corto": (22, 15, 30),
     "medio": (45, 30, 60),
@@ -153,7 +170,7 @@ def acquire(args, workdir):
         return src
     # --url
     is_live = False
-    r = subprocess.run([YTDLP, "--no-warnings", "--skip-download",
+    r = subprocess.run(ytdlp_args("android") + ["--skip-download",
                         "--print", "%(is_live)s", args.url],
                        capture_output=True, text=True, timeout=120)
     is_live = r.stdout.strip().lower() == "true"
@@ -163,7 +180,7 @@ def acquire(args, workdir):
         # Los en vivos de YouTube no tienen formato combinado ("best"):
         # hay que pedir video + audio por separado.
         urls = subprocess.run(
-            [YTDLP, "--no-warnings", "-f",
+            ytdlp_args("android") + ["-f",
              "bestvideo[height<=720]+bestaudio/bestvideo+bestaudio",
              "-g", args.url], capture_output=True, text=True, timeout=120)
         streams = [u for u in urls.stdout.strip().splitlines() if u.strip()]
@@ -180,9 +197,28 @@ def acquire(args, workdir):
         run(cmd)
     else:
         log("Descargando video...")
-        run([YTDLP, "--no-warnings", "-f",
-             "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best",
-             "--merge-output-format", "mp4", "-o", src, args.url])
+        downloaded = False
+        for client, fmt in YT_PLAYER_CLIENTS:
+            for attempt in range(3):
+                cmd = ytdlp_args(client) + [
+                    "-f", fmt,
+                    "--merge-output-format", "mp4", "-o", src, args.url]
+                try:
+                    run(cmd)
+                    downloaded = True
+                    break
+                except Exception as e:
+                    log(f"Descarga con cliente {client or 'web'} "
+                        f"(intento {attempt + 1}/3) falló: {str(e)[-200:]}")
+                    if os.path.exists(src):
+                        os.remove(src)
+                    if attempt < 2:
+                        time.sleep(5)
+            if downloaded:
+                break
+        if not downloaded:
+            raise RuntimeError(
+                "La descarga falló con todos los clientes de YouTube.")
     if not os.path.exists(src) or os.path.getsize(src) < 10000:
         raise RuntimeError("La descarga/grabación falló o quedó vacía.")
     return src
