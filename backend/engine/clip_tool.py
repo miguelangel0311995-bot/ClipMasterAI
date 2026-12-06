@@ -17,12 +17,14 @@ Uso:
     [--logo ruta.png] [--hook "TEXTO" | --no-hook] [--model base|small]
 """
 import argparse
+import base64
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unicodedata
 import zipfile
@@ -55,9 +57,40 @@ YT_PLAYER_CLIENTS = (
 )
 
 
+def _cookies_path():
+    """Ruta del archivo de cookies de YouTube, si hay.
+
+    La variable YTDLP_COOKIES_B64 guarda un cookies.txt Netscape
+    (exportado de una sesión de YouTube iniciada) en base64. Con una
+    sesión válida YouTube deja de pedir "Sign in to confirm you're not
+    a bot" desde IPs de centros de datos. El contenido NUNCA se imprime
+    en el log: solo se pasa la ruta del archivo a yt-dlp.
+    """
+    b64 = os.environ.get("YTDLP_COOKIES_B64", "").strip()
+    if not b64:
+        return None
+    try:
+        data = base64.b64decode(b64)
+    except Exception:
+        log("YTDLP_COOKIES_B64 no es base64 válido; se ignora.")
+        return None
+    if not data.startswith(b"# Netscape HTTP Cookie File"):
+        log("YTDLP_COOKIES_B64 no parece un cookies.txt; se ignora.")
+        return None
+    path = os.path.join(tempfile.gettempdir(), "yt-cookies.txt")
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
+_COOKIES = _cookies_path()
+
+
 def ytdlp_args(client):
     """Argumentos base de yt-dlp para un cliente de reproductor dado."""
     args = [YTDLP, "--no-warnings"]
+    if _COOKIES:
+        args += ["--cookies", _COOKIES]
     if client:
         args += ["--extractor-args", f"youtube:player_client={client}"]
     return args
