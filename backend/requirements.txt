@@ -1,3 +1,7 @@
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
 pydantic==2.10.4
+# Motor de clips (backend/engine): descarga, transcripción y render.
+yt-dlp>=2024.8.6
+faster-whisper>=1.0.3
+numpy>=1.26
