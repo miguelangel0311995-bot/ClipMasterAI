@@ -180,11 +180,11 @@ def _run_job(job: Job):
         try:
             lines = log_path.read_text(
                 encoding="utf-8", errors="replace").strip().splitlines()
-            tail = "\n".join(lines[-5:])
+            tail = "\n".join(lines[-60:])
         except OSError:
             pass
         with JOBS_LOCK:
-            job.error = (tail or "El motor falló sin mensaje.")[-500:]
+            job.error = (tail or "El motor falló sin mensaje.")[-6000:]
             job.save()
         _set_status(job, "fallo",
                     "No se pudieron crear los clips. Revisa el enlace "
