@@ -41,11 +41,15 @@ FONT = os.environ.get("CLIPMASTER_FONT",
                       "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")
 
 # YouTube bloquea las descargas desde IPs de centros de datos con
-# "Sign in to confirm you're not a bot". El cliente de reproductor
-# Android evita ese bloqueo sin cookies, pero solo ofrece el formato
-# combinado 18 (360p); el cliente web normal ofrece 720p cuando la IP
-# no está bloqueada. Se prueba Android primero y luego el web.
+# "Sign in to confirm you're not a bot". Los clientes de reproductor
+# alternativos evitan ese bloqueo sin cookies:
+# - android_music (YouTube Music): lista completa de formatos, 720p.
+# - android: solo el formato combinado 18 (360p).
+# - web: 720p cuando la IP no está bloqueada.
+# Se prueban en ese orden, con 3 reintentos cada uno.
 YT_PLAYER_CLIENTS = (
+    ("android_music",
+     "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"),
     ("android", "18/best"),
     (None, "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best"),
 )
